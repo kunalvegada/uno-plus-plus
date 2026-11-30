@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UNO++ | The Ultimate Card Stacking Game</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <div id="game-container">
+
+   
+    <header id="game-header">
+      <h1>UNO++</h1>
+      <div id="game-status">Game Status: Waiting to Start</div>
+    </header>
+
+    <!-- (Computer Bot) -->
+    <section id="bot-area" class="player-zone">
+      <h2>Computer Bot (<span id="bot-card-count">0</span>)</h2>
+      <div id="bot-hand" class="hand"></div>
+    </section>
+
+    <!-- Draw Deck & Discard Pile -->
+    <section id="play-area">
+
+      <!-- Draw Deck -->
+      <div id="draw-deck" class="card-slot" title="Draw Card">
+        <div class="card back-card">
+          <span>DRAW</span>
+        </div>
+      </div>
+
+      <!-- Stacking Indicator Edits  -->
+      <div id="stack-indicator" class="hidden" aria-live="polite">
+        <span>Penalty Stack: +<span id="stack-count">0</span></span>
+        <span id="active-color-badge" class="color-badge"></span>
+      </div>
+
+      <!-- Discard Pile -->
+      <div id="discard-pile" class="card-slot">
+      </div>
+
+    </section>
+
+    
+    <section id="player-area" class="player-zone">
+      <h2>Your Hand (<span id="player-card-count">0</span>)</h2>
+      <div id="player-hand" class="hand"></div>
+
+      <div id="controls">
+        <button id="draw-btn" class="btn" type="button">Draw Card</button>
+        <button id="uno-btn" class="btn uno-badge" type="button">Call UNO!</button>
+        <button id="catch-bot-btn" class="btn catch-badge" type="button">Catch Bot!</button>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div id="win-modal" class="modal hidden">
+    <div class="modal-content">
+      <h2 id="modal-title">🎉 You Won!</h2>
+      <p id="modal-desc">What a game! You dominated the UNO++ stack.</p>
+      <button id="restart-btn" class="btn">Play Again</button>
+    </div>
+  </div>
+
+  <!-- Audio Elements Synths  -->
+  <audio id="card-flip-sound" src="media/audio/card-flip.mp3" preload="auto"></audio>
+  <audio id="stack-sound" src="media/audio/stack.mp3" preload="auto"></audio>
+  <audio id="draw-sound" src="media/audio/draw.mp3" preload="auto"></audio>
+  <audio id="uno-sound" src="media/audio/uno.mp3" preload="auto"></audio>
+
+  <script src="js/script.js"></script>
+</body>
+</html>
