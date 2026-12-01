@@ -10,11 +10,30 @@ const gameState = {
   activeColor: null,
   playerCalledUno: false,
   botCalledUno: false,
-  gameOver: false
+  gameOver: false,
+  activeDeckId: 1,     // 1 to 5
+  lastWinner: null      // null | 'player' | 'bot'
 };
 
 const COLORS = ['red', 'blue', 'green', 'yellow'];
 const MULTIPLIER_VALUES = ['x2', 'x4', 'x6'];
+const MAX_VISIBLE_BOT_CARDS = 16;
+
+const DECK_STYLES = {
+  1: { name: 'Obsidian Classic', cssClass: 'deck-style-1', bgImage: '' },
+  2: { name: 'Crimson Vanguard', cssClass: 'deck-style-2', bgImage: '' },
+  3: { name: 'Electric Flux', cssClass: 'deck-style-3', bgImage: '' },
+  4: { name: 'Emerald Sanctum', cssClass: 'deck-style-4', bgImage: '' },
+  5: { name: 'Royal Eclipse', cssClass: 'deck-style-5', bgImage: '' }
+};
+
+// Optional helper so you can attach photo URLs or CSS classes anytime
+function configureDeckStyle(deckId, { name, cssClass, bgImage } = {}) {
+  if (!DECK_STYLES[deckId]) return;
+  if (name) DECK_STYLES[deckId].name = name;
+  if (cssClass) DECK_STYLES[deckId].cssClass = cssClass;
+  if (typeof bgImage === 'string') DECK_STYLES[deckId].bgImage = bgImage;
+}
 
 // DOM Elements
 const elements = {
@@ -32,15 +51,18 @@ const elements = {
   catchBotBtn: document.getElementById('catch-bot-btn'),
   drawDeck: document.getElementById('draw-deck'),
   winModal: document.getElementById('win-modal'),
+  deckSelectModal: document.getElementById('deck-select-modal'),
   modalTitle: document.getElementById('modal-title'),
   modalDesc: document.getElementById('modal-desc'),
   restartBtn: document.getElementById('restart-btn')
 };
 
 // --- SOUND & VOICE ENGINE (Web Audio API + SpeechSynthesis) ---
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+const audioCtx = AudioContextClass ? new AudioContextClass() : null;
 
 function playSynthTone(freq, type = 'sine', duration = 0.15) {
+  if (!audioCtx) return;
   if (audioCtx.state === 'suspended') audioCtx.resume();
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
@@ -81,7 +103,7 @@ function playSynthFallback(type) {
 // Voice Speech Announcer
 function speakText(text) {
   if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel(); // Stop previous voice
+    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1.1;
     utterance.pitch = 1.0;
@@ -108,6 +130,10 @@ function isMultiplierCard(card) {
   return MULTIPLIER_VALUES.includes(card.value);
 }
 
+function isTrumpCard(card) {
+  return card.type === 'trump-dump';
+}
+
 function getMultiplierNumber(card) {
   if (card.value === 'x2') return 2;
   if (card.value === 'x4') return 4;
@@ -115,31 +141,7 @@ function getMultiplierNumber(card) {
   return 1;
 }
 
-// Initialize Deck
-function createDeck() {
-  const deck = [];
-  COLORS.forEach(color => {
-    for (let i = 0; i <= 9; i++) {
-      deck.push({ color, value: i.toString(), type: 'number' });
-      if (i !== 0) deck.push({ color, value: i.toString(), type: 'number' });
-    }
-    deck.push({ color, value: '+2', type: 'draw' });
-    deck.push({ color, value: '+2', type: 'draw' });
-    deck.push({ color, value: 'Skip', type: 'action' });
-    deck.push({ color, value: 'Reverse', type: 'action' });
-  });
-
-  for (let i = 0; i < 4; i++) {
-    deck.push({ color: 'black', value: '+4', type: 'wild-draw' });
-    deck.push({ color: 'black', value: '+1', type: 'wild-shift' });
-  }
-
-  MULTIPLIER_VALUES.forEach(mult => {
-    for (let i = 0; i < 2; i++) {
-      deck.push({ color: 'black', value: mult, type: 'multiplier' });
-    }
-  });
-
+function shuffleArray(deck) {
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -147,15 +149,93 @@ function createDeck() {
   return deck;
 }
 
+// Initialize 108-card Deck + optional 1-in-5 Trump Deck Dump card
+function createDeck(deckId = gameState.activeDeckId, includeTrumpChance = true) {
+  const deck = [];
+  COLORS.forEach(color => {
+    for (let i = 0; i <= 9; i++) {
+      deck.push({ color, value: i.toString(), type: 'number', deckId });
+      if (i !== 0) deck.push({ color, value: i.toString(), type: 'number', deckId });
+    }
+    deck.push({ color, value: '+2', type: 'draw', deckId });
+    deck.push({ color, value: '+2', type: 'draw', deckId });
+    deck.push({ color, value: 'Skip', type: 'action', deckId });
+    deck.push({ color, value: 'Reverse', type: 'action', deckId });
+  });
+
+  for (let i = 0; i < 4; i++) {
+    deck.push({ color: 'black', value: '+4', type: 'wild-draw', deckId });
+    deck.push({ color: 'black', value: '+1', type: 'wild-shift', deckId });
+  }
+
+  MULTIPLIER_VALUES.forEach(mult => {
+    for (let i = 0; i < 2; i++) {
+      deck.push({ color: 'black', value: mult, type: 'multiplier', deckId });
+    }
+  });
+
+  // 1 in 5 decks (20%) has the Trump card that dumps your hand to the opponent
+  if (includeTrumpChance && Math.random() < 0.2) {
+    deck.push({
+      color: 'black',
+      value: 'DUMP',
+      type: 'trump-dump',
+      deckId: 5
+    });
+  }
+
+  return shuffleArray(deck);
+}
+
+// Resolve winner deck rule at start of round
+function prepareRoundDeckId() {
+  if (gameState.lastWinner === 'bot') {
+    gameState.activeDeckId = Math.floor(Math.random() * 5) + 1;
+    return true; // Ready immediately
+  }
+
+  if (gameState.lastWinner === 'player' && elements.deckSelectModal) {
+    elements.deckSelectModal.classList.remove('hidden');
+    return false; // Wait for player to pick deck 1-5
+  }
+
+  if (!gameState.lastWinner) {
+    gameState.activeDeckId = 1;
+  }
+  return true;
+}
+
+// Call this from your deck selection buttons (1..5) when player wins
+function selectDeckForNextRound(deckId) {
+  if (!DECK_STYLES[deckId]) return;
+  gameState.activeDeckId = deckId;
+  if (elements.deckSelectModal) {
+    elements.deckSelectModal.classList.add('hidden');
+  }
+  startRoundWithActiveDeck();
+}
+
 // Start Game
 function initGame() {
-  gameState.drawDeck = createDeck();
+  if (elements.winModal) elements.winModal.classList.add('hidden');
+  const ready = prepareRoundDeckId();
+  if (ready) {
+    startRoundWithActiveDeck();
+  }
+}
+
+function startRoundWithActiveDeck() {
+  // Always refresh to 1 active deck at round start
+  gameState.drawDeck = createDeck(gameState.activeDeckId, true);
   gameState.playerHand = gameState.drawDeck.splice(0, 7);
   gameState.botHand = gameState.drawDeck.splice(0, 7);
 
   let topCard = gameState.drawDeck.pop();
-  while (topCard.color === 'black' || topCard.type !== 'number') {
-    gameState.drawDeck.unshift(topCard);
+  while (!topCard || topCard.color === 'black' || topCard.type !== 'number') {
+    if (topCard) gameState.drawDeck.unshift(topCard);
+    if (gameState.drawDeck.length === 0) {
+      gameState.drawDeck = createDeck(gameState.activeDeckId, true);
+    }
     topCard = gameState.drawDeck.pop();
   }
 
@@ -169,13 +249,56 @@ function initGame() {
   gameState.currentTurn = 'player';
 
   if (elements.winModal) elements.winModal.classList.add('hidden');
+  if (elements.deckSelectModal) elements.deckSelectModal.classList.add('hidden');
   render();
-  setStatus('Game Started! Your Turn.');
+
+  const deckName = DECK_STYLES[gameState.activeDeckId].name;
+  setStatus(`Game Started (${deckName})! Your Turn.`);
 }
 
-// UNO++ Stacking Logic
+// High-penalty (>80) dynamic deck expansion: 50% (54) to victim, 50% (54) to drawDeck
+function applyMassivePenaltyWithNewDecks(targetHand, totalPenalty) {
+  let remaining = totalPenalty;
+  let addedDecks = 0;
+
+  while (remaining > 0) {
+    const newDeck = createDeck(gameState.activeDeckId, true);
+    const penaltyChunk = newDeck.splice(0, 54);
+    targetHand.push(...penaltyChunk);
+    remaining -= penaltyChunk.length;
+
+    // Remaining half of the 108-card deck goes into drawDeck
+    gameState.drawDeck.push(...newDeck);
+    addedDecks += 1;
+  }
+
+  return addedDecks;
+}
+
+function giveCardsToTarget(targetHand, countToDraw) {
+  if (countToDraw <= 0) return { drawn: 0, decksAdded: 0 };
+
+  if (countToDraw > 80) {
+    const decksAdded = applyMassivePenaltyWithNewDecks(targetHand, countToDraw);
+    return { drawn: countToDraw, decksAdded };
+  }
+
+  let drawn = 0;
+  for (let i = 0; i < countToDraw; i++) {
+    if (gameState.drawDeck.length === 0) replenishDeck();
+    if (gameState.drawDeck.length > 0) {
+      targetHand.push(gameState.drawDeck.pop());
+      drawn += 1;
+    }
+  }
+  return { drawn, decksAdded: 0 };
+}
+
+// UNO++ Stacking & Trump Logic
 function canPlayCard(card) {
   const topCard = gameState.discardPile[gameState.discardPile.length - 1];
+
+  if (isTrumpCard(card)) return true;
 
   if (gameState.basePenalty > 0) {
     if (card.value === '+1') return true;
@@ -201,10 +324,18 @@ function canPlayCard(card) {
   return false;
 }
 
-function applyCardEffect(card, ownerHand, isBot) {
+function applyCardEffect(card, ownerHand, opponentHand, isBot) {
   let isStackingMove = false;
+  let dumpedHand = false;
 
-  if (card.value === '+4') {
+  if (isTrumpCard(card)) {
+    // Give entire remaining hand of the card's owner to the opponent
+    opponentHand.push(...ownerHand.splice(0, ownerHand.length));
+    gameState.basePenalty = 0;
+    gameState.stackMultiplier = 1;
+    dumpedHand = true;
+    isStackingMove = true;
+  } else if (card.value === '+4') {
     gameState.basePenalty += 4;
     isStackingMove = true;
   } else if (card.value === '+2') {
@@ -225,7 +356,7 @@ function applyCardEffect(card, ownerHand, isBot) {
     gameState.activeColor = card.color;
   }
 
-  return isStackingMove;
+  return { isStackingMove, dumpedHand };
 }
 
 // Player Play
@@ -233,11 +364,11 @@ function playCard(index) {
   if (gameState.currentTurn !== 'player' || gameState.gameOver) return;
 
   const card = gameState.playerHand[index];
-  if (!canPlayCard(card)) {
+  if (!card || !canPlayCard(card)) {
     if (gameState.basePenalty > 0) {
-      setStatus(`Stack active (+${getPenaltyTotal()})! Play +2/+4/+1, multiplier, or Draw.`);
+      setStatus(`Stack active (+${getPenaltyTotal()})! Play +2/+4/+1, multiplier, Trump, or Draw.`);
     } else {
-      setStatus(`Cannot play ${card.value}. Match color ${gameState.activeColor} or value.`);
+      setStatus(`Cannot play ${card ? card.value : 'card'}. Match color ${gameState.activeColor} or value.`);
     }
     return;
   }
@@ -245,8 +376,13 @@ function playCard(index) {
   gameState.playerHand.splice(index, 1);
   gameState.discardPile.push(card);
 
-  const isStackMove = applyCardEffect(card, gameState.playerHand, false);
-  playSound(isStackMove ? 'stack' : 'flip');
+  const { isStackingMove, dumpedHand } = applyCardEffect(
+    card,
+    gameState.playerHand,
+    gameState.botHand,
+    false
+  );
+  playSound(isStackingMove ? 'stack' : 'flip');
 
   if (gameState.playerHand.length === 0) {
     triggerGameOver(true);
@@ -254,7 +390,9 @@ function playCard(index) {
   }
 
   const total = getPenaltyTotal();
-  if (total > 0) {
+  if (dumpedHand) {
+    setStatus('TRUMP CARD! You dumped your entire hand to Bot!', 'Trump deck dump!');
+  } else if (total > 0) {
     setStatus(`Played ${card.value}! Stack is now +${total}.`, `Penalty stack ${total}`);
   } else {
     setStatus(`Played ${card.color} ${card.value}. Bot's turn...`);
@@ -270,18 +408,16 @@ function drawCard() {
   if (gameState.currentTurn !== 'player' || gameState.gameOver) return;
 
   const countToDraw = gameState.basePenalty > 0 ? getPenaltyTotal() : 1;
-  for (let i = 0; i < countToDraw; i++) {
-    if (gameState.drawDeck.length === 0) replenishDeck();
-    if (gameState.drawDeck.length > 0) gameState.playerHand.push(gameState.drawDeck.pop());
-  }
+  const { drawn, decksAdded } = giveCardsToTarget(gameState.playerHand, countToDraw);
 
   playSound('draw');
   if (gameState.basePenalty > 0) {
-    setStatus(`Drew ${countToDraw} penalty cards!`, `Drew ${countToDraw} cards`);
+    const deckNote = decksAdded > 0 ? ` (${decksAdded} new deck${decksAdded > 1 ? 's' : ''} added!)` : '';
+    setStatus(`Drew ${drawn} penalty cards!${deckNote}`, `Drew ${drawn} cards`);
     gameState.basePenalty = 0;
     gameState.stackMultiplier = 1;
   } else {
-    setStatus('Drew 1 card.');
+    setStatus(`Drew ${drawn} card.`);
   }
 
   gameState.currentTurn = 'bot';
@@ -295,7 +431,7 @@ function botTurn() {
 
   if (gameState.botHand.length === 2) {
     gameState.botCalledUno = Math.random() > 0.5;
-    if (gameState.botCalledUno) speakText("Bot says UNO!");
+    if (gameState.botCalledUno) speakText('Bot says UNO!');
   }
 
   const validIndices = [];
@@ -308,8 +444,13 @@ function botTurn() {
     const card = gameState.botHand.splice(cardIndex, 1)[0];
     gameState.discardPile.push(card);
 
-    const isStackMove = applyCardEffect(card, gameState.botHand, true);
-    playSound(isStackMove ? 'stack' : 'flip');
+    const { isStackingMove, dumpedHand } = applyCardEffect(
+      card,
+      gameState.botHand,
+      gameState.playerHand,
+      true
+    );
+    playSound(isStackingMove ? 'stack' : 'flip');
 
     if (gameState.botHand.length === 0) {
       triggerGameOver(false);
@@ -317,24 +458,25 @@ function botTurn() {
     }
 
     const total = getPenaltyTotal();
-    if (total > 0) {
+    if (dumpedHand) {
+      setStatus('TRUMP CARD! Bot dumped its hand to you!', 'Bot played trump dump!');
+    } else if (total > 0) {
       setStatus(`Bot played ${card.value}! Stack is now +${total}.`, `Bot stacked ${card.value}`);
     } else {
       setStatus(`Bot played ${card.value}. Your Turn!`);
     }
   } else {
     const countToDraw = gameState.basePenalty > 0 ? getPenaltyTotal() : 1;
-    for (let i = 0; i < countToDraw; i++) {
-      if (gameState.drawDeck.length === 0) replenishDeck();
-      if (gameState.drawDeck.length > 0) gameState.botHand.push(gameState.drawDeck.pop());
-    }
+    const { drawn, decksAdded } = giveCardsToTarget(gameState.botHand, countToDraw);
     playSound('draw');
+
     if (gameState.basePenalty > 0) {
-      setStatus(`Bot took +${countToDraw} penalty cards! Your Turn!`, `Bot drew ${countToDraw}`);
+      const deckNote = decksAdded > 0 ? ` (${decksAdded} new deck${decksAdded > 1 ? 's' : ''} split 50/50!)` : '';
+      setStatus(`Bot took +${drawn} penalty cards! Your Turn!${deckNote}`, `Bot drew ${drawn}`);
       gameState.basePenalty = 0;
       gameState.stackMultiplier = 1;
     } else {
-      setStatus('Bot drew 1 card. Your Turn!');
+      setStatus(`Bot drew ${drawn} card. Your Turn!`);
     }
   }
 
@@ -344,21 +486,30 @@ function botTurn() {
 
 function triggerGameOver(playerWon) {
   gameState.gameOver = true;
+  gameState.lastWinner = playerWon ? 'player' : 'bot';
   render();
 
   if (playerWon) {
     playSound('win');
     setStatus('🎉 You WON UNO++!', 'Congratulations! You won!');
-    elements.modalTitle.textContent = '🏆 Victory!';
-    elements.modalDesc.textContent = 'You cleared your hand and conquered UNO++!';
+    if (elements.modalTitle) elements.modalTitle.textContent = '🏆 Victory!';
+    if (elements.modalDesc) {
+      elements.modalDesc.textContent = 'You cleared your hand! Pick your deck style for the next round.';
+    }
   } else {
+    const nextBotDeck = Math.floor(Math.random() * 5) + 1;
+    gameState.activeDeckId = nextBotDeck;
     playSound('lose');
-    setStatus('🤖 Computer Bot Won!', 'Computer bot won the game.');
-    elements.modalTitle.textContent = '🤖 Game Over';
-    elements.modalDesc.textContent = 'The Bot cleared its hand first. Try again!';
+    setStatus(`🤖 Computer Bot Won! Next deck: ${DECK_STYLES[nextBotDeck].name}.`, 'Computer bot won the game.');
+    if (elements.modalTitle) elements.modalTitle.textContent = '🤖 Game Over';
+    if (elements.modalDesc) {
+      elements.modalDesc.textContent = `Bot won and picked ${DECK_STYLES[nextBotDeck].name} (Deck ${nextBotDeck}) for the next round!`;
+    }
   }
 
-  setTimeout(() => elements.winModal.classList.remove('hidden'), 600);
+  setTimeout(() => {
+    if (elements.winModal) elements.winModal.classList.remove('hidden');
+  }, 600);
 }
 
 function getMostCommonColor(hand) {
@@ -370,21 +521,47 @@ function getMostCommonColor(hand) {
 function replenishDeck() {
   if (gameState.discardPile.length <= 1) return;
   const top = gameState.discardPile.pop();
-  gameState.drawDeck = gameState.discardPile.reverse();
+  gameState.drawDeck = shuffleArray(gameState.discardPile.splice(0));
   gameState.discardPile = [top];
+}
+
+function applyDeckVisualToBack(cardEl, deckId = gameState.activeDeckId) {
+  const style = DECK_STYLES[deckId] || DECK_STYLES[1];
+  cardEl.className = `card back-card ${style.cssClass}`;
+  if (style.bgImage) {
+    cardEl.style.backgroundImage = style.bgImage.startsWith('url(')
+      ? style.bgImage
+      : `url("${style.bgImage}")`;
+    cardEl.style.backgroundSize = 'cover';
+    cardEl.style.backgroundPosition = 'center';
+  } else {
+    cardEl.style.backgroundImage = '';
+  }
 }
 
 function render() {
   if (elements.playerCount) elements.playerCount.textContent = gameState.playerHand.length;
   if (elements.botCount) elements.botCount.textContent = gameState.botHand.length;
 
+  if (elements.drawDeck) {
+    applyDeckVisualToBack(elements.drawDeck, gameState.activeDeckId);
+  }
+
   elements.botHand.innerHTML = '';
-  gameState.botHand.forEach(() => {
+  const visibleBotCards = Math.min(gameState.botHand.length, MAX_VISIBLE_BOT_CARDS);
+  for (let i = 0; i < visibleBotCards; i++) {
+    const card = gameState.botHand[i];
     const cardEl = document.createElement('div');
-    cardEl.className = 'card back-card';
+    applyDeckVisualToBack(cardEl, card.deckId || gameState.activeDeckId);
     cardEl.innerHTML = '<span>UNO</span>';
     elements.botHand.appendChild(cardEl);
-  });
+  }
+  if (gameState.botHand.length > MAX_VISIBLE_BOT_CARDS) {
+    const overflowEl = document.createElement('div');
+    overflowEl.className = 'card back-card overflow-badge';
+    overflowEl.innerHTML = `<span>+${gameState.botHand.length - MAX_VISIBLE_BOT_CARDS}</span>`;
+    elements.botHand.appendChild(overflowEl);
+  }
 
   elements.playerHand.innerHTML = '';
   gameState.playerHand.forEach((card, index) => {
@@ -429,9 +606,7 @@ elements.unoBtn.addEventListener('click', () => {
 elements.catchBotBtn.addEventListener('click', () => {
   if (gameState.botHand.length === 1 && !gameState.botCalledUno) {
     setStatus('Caught Bot! Bot draws +2.', 'Caught the bot!');
-    for (let i = 0; i < 2; i++) {
-      if (gameState.drawDeck.length > 0) gameState.botHand.push(gameState.drawDeck.pop());
-    }
+    giveCardsToTarget(gameState.botHand, 2);
     render();
   } else {
     setStatus('Bot is safe!');
