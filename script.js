@@ -120,10 +120,9 @@ function setStatus(message, voiceAnnouncement = null) {
   }
 }
 
-// Penalty stack total
+// Penalty stack total (basePenalty holds the current stacked penalty directly)
 function getPenaltyTotal() {
-  if (gameState.basePenalty <= 0) return 0;
-  return gameState.basePenalty * gameState.stackMultiplier;
+  return gameState.basePenalty > 0 ? gameState.basePenalty : 0;
 }
 
 function isMultiplierCard(card) {
@@ -132,6 +131,10 @@ function isMultiplierCard(card) {
 
 function isTrumpCard(card) {
   return card.type === 'trump-dump';
+}
+
+function isSkipTurnCard(card) {
+  return card.value === 'Skip' || card.value === 'Reverse';
 }
 
 function getMultiplierNumber(card) {
@@ -191,12 +194,12 @@ function createDeck(deckId = gameState.activeDeckId, includeTrumpChance = true) 
 function prepareRoundDeckId() {
   if (gameState.lastWinner === 'bot') {
     gameState.activeDeckId = Math.floor(Math.random() * 5) + 1;
-    return true; // Ready immediately
+    return true;
   }
 
   if (gameState.lastWinner === 'player' && elements.deckSelectModal) {
     elements.deckSelectModal.classList.remove('hidden');
-    return false; // Wait for player to pick deck 1-5
+    return false;
   }
 
   if (!gameState.lastWinner) {
@@ -294,32 +297,22 @@ function giveCardsToTarget(targetHand, countToDraw) {
   return { drawn, decksAdded: 0 };
 }
 
-// UNO++ Stacking & Trump Logic
+// UNO++ Stacking, Multiplier & Trump Logic
 function canPlayCard(card) {
   const topCard = gameState.discardPile[gameState.discardPile.length - 1];
 
   if (isTrumpCard(card)) return true;
+  if (isMultiplierCard(card)) return true;
 
   if (gameState.basePenalty > 0) {
-    if (card.value === '+1') return true;
-    if (card.value === '+4') return true;
-    if (isMultiplierCard(card)) return true;
-
-    if ((card.value === '+2' || card.value === '+4') && card.color === gameState.activeColor) {
-      return true;
-    }
-
-    if (card.value === topCard.value && (card.value === '+2' || card.value === '+4')) {
-      return true;
-    }
-
+    if (card.value === '+1' || card.value === '+4') return true;
+    if (card.value === '+2' && card.color === gameState.activeColor) return true;
     return false;
   }
 
-  if (isMultiplierCard(card)) return false;
   if (card.color === 'black') return true;
   if (card.color === gameState.activeColor) return true;
-  if (card.value === topCard.value) return true;
+  if (topCard && card.value === topCard.value) return true;
 
   return false;
 }
@@ -328,32 +321,64 @@ function applyCardEffect(card, ownerHand, opponentHand, isBot) {
   let isStackingMove = false;
   let dumpedHand = false;
 
+  // Card was already pushed onto discardPile right before applyCardEffect runs
+  const previousCard = gameState.discardPile.length >= 2
+    ? gameState.discardPile[gameState.discardPile.length - 2]
+    : null;
+
   if (isTrumpCard(card)) {
-    // Give entire remaining hand of the card's owner to the opponent
     opponentHand.push(...ownerHand.splice(0, ownerHand.length));
     gameState.basePenalty = 0;
     gameState.stackMultiplier = 1;
     dumpedHand = true;
     isStackingMove = true;
-  } else if (card.value === '+4') {
-    gameState.basePenalty += 4;
-    isStackingMove = true;
-  } else if (card.value === '+2') {
-    gameState.basePenalty += 2;
-    isStackingMove = true;
-  } else if (card.value === '+1') {
-    gameState.basePenalty += 1;
-    isStackingMove = true;
-  } else if (isMultiplierCard(card)) {
-    gameState.stackMultiplier = getMultiplierNumber(card);
-    isStackingMove = true;
-  }
 
-  if (card.color === 'black') {
-    const fallback = isBot ? 'red' : 'blue';
-    gameState.activeColor = getMostCommonColor(ownerHand) || fallback;
+    if (card.color === 'black') {
+      const fallback = isBot ? 'red' : 'blue';
+      gameState.activeColor = getMostCommonColor(ownerHand) || fallback;
+    } else {
+      gameState.activeColor = card.color;
+    }
+  } else if (isMultiplierCard(card)) {
+    const mult = getMultiplierNumber(card);
+    gameState.stackMultiplier = mult;
+
+    if (gameState.basePenalty > 0) {
+      gameState.basePenalty = gameState.basePenalty * mult;
+    } else {
+      const numericBase = previousCard ? parseInt(previousCard.value, 10) : NaN;
+      const baseValue = Number.isNaN(numericBase) ? 2 : numericBase;
+      gameState.basePenalty = baseValue * mult;
+    }
+
+    if (previousCard && previousCard.color && previousCard.color !== 'black') {
+      gameState.activeColor = previousCard.color;
+    } else if (card.color && card.color !== 'black') {
+      gameState.activeColor = card.color;
+    } else {
+      const fallback = isBot ? 'red' : 'blue';
+      gameState.activeColor = getMostCommonColor(ownerHand) || fallback;
+    }
+
+    isStackingMove = true;
   } else {
-    gameState.activeColor = card.color;
+    if (card.value === '+4') {
+      gameState.basePenalty += 4;
+      isStackingMove = true;
+    } else if (card.value === '+2') {
+      gameState.basePenalty += 2;
+      isStackingMove = true;
+    } else if (card.value === '+1') {
+      gameState.basePenalty += 1;
+      isStackingMove = true;
+    }
+
+    if (card.color === 'black') {
+      const fallback = isBot ? 'red' : 'blue';
+      gameState.activeColor = getMostCommonColor(ownerHand) || fallback;
+    } else {
+      gameState.activeColor = card.color;
+    }
   }
 
   return { isStackingMove, dumpedHand };
@@ -366,7 +391,9 @@ function playCard(index) {
   const card = gameState.playerHand[index];
   if (!card || !canPlayCard(card)) {
     if (gameState.basePenalty > 0) {
-      setStatus(`Stack active (+${getPenaltyTotal()})! Play +2/+4/+1, multiplier, Trump, or Draw.`);
+      setStatus(
+        `Stack active (+${getPenaltyTotal()})! Play ${gameState.activeColor} +2, +4, +1, multiplier, Trump, or Draw.`
+      );
     } else {
       setStatus(`Cannot play ${card ? card.value : 'card'}. Match color ${gameState.activeColor} or value.`);
     }
@@ -389,18 +416,24 @@ function playCard(index) {
     return;
   }
 
+  const skipsOpponent = !dumpedHand && getPenaltyTotal() === 0 && isSkipTurnCard(card);
   const total = getPenaltyTotal();
+
   if (dumpedHand) {
     setStatus('TRUMP CARD! You dumped your entire hand to Bot!', 'Trump deck dump!');
   } else if (total > 0) {
-    setStatus(`Played ${card.value}! Stack is now +${total}.`, `Penalty stack ${total}`);
+    setStatus(`Played ${card.value}! Stack is now +${total} (${gameState.activeColor}).`, `Penalty stack ${total}`);
+  } else if (skipsOpponent) {
+    setStatus(`Played ${card.value}! Bot skipped — Your Turn again!`);
   } else {
     setStatus(`Played ${card.color} ${card.value}. Bot's turn...`);
   }
 
-  gameState.currentTurn = 'bot';
+  gameState.currentTurn = skipsOpponent ? 'player' : 'bot';
   render();
-  setTimeout(botTurn, 1200);
+  if (!skipsOpponent) {
+    setTimeout(botTurn, 1200);
+  }
 }
 
 // Player Draw
@@ -457,13 +490,23 @@ function botTurn() {
       return;
     }
 
+    const skipsOpponent = !dumpedHand && getPenaltyTotal() === 0 && isSkipTurnCard(card);
     const total = getPenaltyTotal();
+
     if (dumpedHand) {
       setStatus('TRUMP CARD! Bot dumped its hand to you!', 'Bot played trump dump!');
     } else if (total > 0) {
-      setStatus(`Bot played ${card.value}! Stack is now +${total}.`, `Bot stacked ${card.value}`);
+      setStatus(`Bot played ${card.value}! Stack is now +${total} (${gameState.activeColor}).`, `Bot stacked ${card.value}`);
+    } else if (skipsOpponent) {
+      setStatus(`Bot played ${card.value}! You're skipped — Bot goes again!`);
     } else {
       setStatus(`Bot played ${card.value}. Your Turn!`);
+    }
+
+    gameState.currentTurn = skipsOpponent ? 'bot' : 'player';
+    render();
+    if (skipsOpponent) {
+      setTimeout(botTurn, 1200);
     }
   } else {
     const countToDraw = gameState.basePenalty > 0 ? getPenaltyTotal() : 1;
@@ -478,10 +521,10 @@ function botTurn() {
     } else {
       setStatus(`Bot drew ${drawn} card. Your Turn!`);
     }
-  }
 
-  gameState.currentTurn = 'player';
-  render();
+    gameState.currentTurn = 'player';
+    render();
+  }
 }
 
 function triggerGameOver(playerWon) {

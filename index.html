@@ -4,13 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>UNO++ | The Ultimate Card Stacking Game</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
   <div id="game-container">
 
-   
     <header id="game-header">
       <h1>UNO++</h1>
       <div id="game-status">Game Status: Waiting to Start</div>
@@ -27,7 +26,7 @@
 
       <!-- Draw Deck -->
       <div id="draw-deck" class="card-slot" title="Draw Card">
-        <div class="card back-card">
+        <div class="card back-card deck-style-1">
           <span>DRAW</span>
         </div>
       </div>
@@ -44,7 +43,6 @@
 
     </section>
 
-    
     <section id="player-area" class="player-zone">
       <h2>Your Hand (<span id="player-card-count">0</span>)</h2>
       <div id="player-hand" class="hand"></div>
@@ -57,6 +55,31 @@
 
     </section>
 
+  </div>
+
+  <!-- Winner Deck Selection Modal (Shown when Player Wins) -->
+  <div id="deck-select-modal" class="modal hidden">
+    <div class="modal-content deck-modal-content">
+      <h2>Choose Next Deck</h2>
+      <p>You won! Pick the deck style for the next round:</p>
+      <div class="deck-grid">
+        <button type="button" class="deck-option deck-style-1" onclick="selectDeckForNextRound(1)">
+          <span>1. Obsidian Classic</span>
+        </button>
+        <button type="button" class="deck-option deck-style-2" onclick="selectDeckForNextRound(2)">
+          <span>2. Crimson Vanguard</span>
+        </button>
+        <button type="button" class="deck-option deck-style-3" onclick="selectDeckForNextRound(3)">
+          <span>3. Electric Flux</span>
+        </button>
+        <button type="button" class="deck-option deck-style-4" onclick="selectDeckForNextRound(4)">
+          <span>4. Emerald Sanctum</span>
+        </button>
+        <button type="button" class="deck-option deck-style-5" onclick="selectDeckForNextRound(5)">
+          <span>5. Royal Eclipse</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <div id="win-modal" class="modal hidden">
@@ -73,6 +96,6 @@
   <audio id="draw-sound" src="media/audio/draw.mp3" preload="auto"></audio>
   <audio id="uno-sound" src="media/audio/uno.mp3" preload="auto"></audio>
 
-  <script src="script.js"></script>
+  <script src="js/script.js"></script>
 </body>
 </html>

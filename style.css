@@ -96,7 +96,6 @@ body {
   border-radius: 4px;
 }
 
-
 .card {
   flex: 0 0 clamp(54px, 16vw, 68px);
   height: clamp(80px, 24vw, 102px);
@@ -114,6 +113,8 @@ body {
   white-space: nowrap;
   text-align: center;
   word-break: normal;
+  position: relative;
+  overflow: hidden;
 }
 
 .card:hover {
@@ -127,9 +128,66 @@ body {
 .card.green { background: linear-gradient(135deg, #22c55e, #16a34a); }
 .card.yellow { background: linear-gradient(135deg, #eab308, #ca8a04); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
 .card.black { background: linear-gradient(135deg, #334155, #0f172a); }
-.card.back-card { background: linear-gradient(135deg, #1e293b, #0f172a); border-color: #94a3b8; }
 
-/* Center  Area Plots  */
+/* Card Back Base + 5 Deck Styles (CSS + Custom Photo Ready) */
+.card.back-card {
+  background-color: #0f172a;
+  background-size: cover;
+  background-position: center;
+  border-color: #94a3b8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.card.back-card::before,
+.deck-option::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 15, 28, 0.32);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.card.back-card > *,
+.deck-option > * {
+  position: relative;
+  z-index: 1;
+}
+
+.deck-style-1 {
+  background: radial-gradient(circle at 25% 20%, #2b3a55, #0b1120 75%);
+  border-color: #60a5fa !important;
+}
+
+.deck-style-2 {
+  background: linear-gradient(135deg, #7f1d1d, #dc2626 55%, #450a0a);
+  border-color: #fca5a5 !important;
+}
+
+.deck-style-3 {
+  background: linear-gradient(135deg, #0c4a6e, #0284c7 55%, #082f49);
+  border-color: #67e8f9 !important;
+}
+
+.deck-style-4 {
+  background: linear-gradient(135deg, #064e3b, #059669 55%, #022c22);
+  border-color: #6ee7b7 !important;
+}
+
+.deck-style-5 {
+  background: linear-gradient(135deg, #4c1d95, #9333ea 55%, #b45309);
+  border-color: #fde047 !important;
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.45);
+}
+
+.card.back-card.overflow-badge {
+  background: #1e293b;
+  border-style: dashed;
+  border-color: #fbbf24 !important;
+  color: #fde68a;
+}
+
+/* Center Area Plots */
 #play-area {
   display: flex;
   justify-content: center;
@@ -238,7 +296,7 @@ body {
   }
 }
 
-/* Victory Winning  Modal Overlay */
+/* Victory Winning Modal Overlay & Deck Picker */
 .modal {
   position: fixed;
   top: 0;
@@ -251,29 +309,59 @@ body {
   justify-content: center;
   align-items: center;
   z-index: 999;
+  padding: 16px;
 }
 
 .modal-content {
   background: #1e293b;
   border: 2px solid #fbbf24;
   border-radius: 16px;
-  padding: 24px 32px;
+  padding: 24px 28px;
   text-align: center;
-  max-width: 320px;
+  max-width: 340px;
+  width: 100%;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
   animation: popIn 0.3s ease-out;
 }
 
 .modal-content h2 {
-  font-size: 1.8rem;
+  font-size: 1.6rem;
   color: #fbbf24;
   margin-bottom: 8px;
 }
 
 .modal-content p {
   color: #cbd5e1;
-  font-size: 0.95rem;
-  margin-bottom: 18px;
+  font-size: 0.92rem;
+  margin-bottom: 16px;
+}
+
+.deck-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deck-option {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 2px solid #94a3b8;
+  color: #ffffff;
+  font-weight: bold;
+  font-size: 0.88rem;
+  cursor: pointer;
+  background-color: #0f172a;
+  background-size: cover;
+  background-position: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  transition: transform 0.15s ease;
+}
+
+.deck-option:active {
+  transform: scale(0.97);
 }
 
 @keyframes popIn {
