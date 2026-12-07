@@ -345,10 +345,7 @@ function canPlayCard(card) {
 }
 
 function chooseDumpColor(ownerHand, isBot) {
-  if (isBot) {
-    return getMostCommonColor(ownerHand) || 'red';
-  }
-  return getMostCommonColor(ownerHand) || 'red';
+  return getMostCommonColor(ownerHand) || (isBot ? 'red' : 'blue');
 }
 
 function applyCardEffect(card, ownerHand, opponentHand, isBot) {
@@ -415,7 +412,12 @@ function applyCardEffect(card, ownerHand, opponentHand, isBot) {
       gameState.basePenalty += 4;
       isStackingMove = true;
     } else if (card.value === '+2') {
-      gameState.basePenalty += 2;
+      // Stack/multiply when a penalty is already active; otherwise start at +2
+      if (gameState.basePenalty > 0) {
+        gameState.basePenalty = gameState.basePenalty * 2;
+      } else {
+        gameState.basePenalty += 2;
+      }
       isStackingMove = true;
     } else if (card.value === '+1') {
       gameState.basePenalty += 1;
@@ -725,46 +727,55 @@ function render() {
     applyDeckVisualToBack(elements.drawDeck, gameState.activeDeckId);
   }
 
-  elements.botHand.innerHTML = '';
-  const visibleBotCards = Math.min(gameState.botHand.length, MAX_VISIBLE_BOT_CARDS);
-  for (let i = 0; i < visibleBotCards; i++) {
-    const card = gameState.botHand[i];
-    const cardEl = document.createElement('div');
-    applyDeckVisualToBack(cardEl, card.deckId || gameState.activeDeckId);
-    cardEl.innerHTML = '<span>UNO</span>';
-    elements.botHand.appendChild(cardEl);
-  }
-  if (gameState.botHand.length > MAX_VISIBLE_BOT_CARDS) {
-    const overflowEl = document.createElement('div');
-    overflowEl.className = 'card back-card overflow-badge';
-    overflowEl.innerHTML = `<span>+${gameState.botHand.length - MAX_VISIBLE_BOT_CARDS}</span>`;
-    elements.botHand.appendChild(overflowEl);
+  if (elements.botHand) {
+    elements.botHand.innerHTML = '';
+    const visibleBotCards = Math.min(gameState.botHand.length, MAX_VISIBLE_BOT_CARDS);
+    for (let i = 0; i < visibleBotCards; i++) {
+      const card = gameState.botHand[i];
+      const cardEl = document.createElement('div');
+      cardEl.className = 'card back-card';
+      applyDeckVisualToBack(cardEl, card.deckId || gameState.activeDeckId);
+      cardEl.innerHTML = '<span>UNO</span>';
+      elements.botHand.appendChild(cardEl);
+    }
+    if (gameState.botHand.length > MAX_VISIBLE_BOT_CARDS) {
+      const overflowEl = document.createElement('div');
+      overflowEl.className = 'card back-card overflow-badge';
+      overflowEl.innerHTML = `<span>+${gameState.botHand.length - MAX_VISIBLE_BOT_CARDS}</span>`;
+      elements.botHand.appendChild(overflowEl);
+    }
   }
 
-  elements.playerHand.innerHTML = '';
-  gameState.playerHand.forEach((card, index) => {
-    const cardEl = document.createElement('div');
-    cardEl.className = `card ${card.color}`;
-    cardEl.innerHTML = `<span>${card.value}</span>`;
-    cardEl.addEventListener('click', () => playCard(index));
-    elements.playerHand.appendChild(cardEl);
-  });
+  if (elements.playerHand) {
+    elements.playerHand.innerHTML = '';
+    gameState.playerHand.forEach((card, index) => {
+      const cardEl = document.createElement('div');
+      cardEl.className = `card ${card.color}`;
+      cardEl.innerHTML = `<span>${card.value}</span>`;
+      cardEl.addEventListener('click', () => playCard(index));
+      elements.playerHand.appendChild(cardEl);
+    });
+  }
 
-  elements.discardPile.innerHTML = '';
-  if (gameState.discardPile.length > 0) {
-    const topCard = gameState.discardPile[gameState.discardPile.length - 1];
-    const topEl = document.createElement('div');
-    topEl.className = `card ${topCard.color === 'black' ? gameState.activeColor : topCard.color}`;
-    topEl.innerHTML = `<span>${topCard.value}</span>`;
-    elements.discardPile.appendChild(topEl);
+  if (elements.discardPile) {
+    elements.discardPile.innerHTML = '';
+    if (gameState.discardPile.length > 0) {
+      const topCard = gameState.discardPile[gameState.discardPile.length - 1];
+      const topEl = document.createElement('div');
+      topEl.className = `card ${topCard.color === 'black' ? (gameState.activeColor || 'black') : topCard.color}`;
+      topEl.innerHTML = `<span>${topCard.value}</span>`;
+      elements.discardPile.appendChild(topEl);
+    }
   }
 
   const total = getPenaltyTotal();
-  if (total > 0) {
-    elements.stackIndicator.classList.remove('hidden');
-    elements.stackCount.textContent = total;
-  } else {
-    elements.stackIndicator.classList.add('hidden');
+  if (elements.stackIndicator && elements.stackCount) {
+    if (total > 0) {
+      elements.stackIndicator.classList.remove('hidden');
+      elements.stackCount.textContent = total;
+    } else {
+      elements.stackIndicator.classList.add('hidden');
+    }
   }
 
   if (elements.activeColorBadge) {
@@ -773,36 +784,40 @@ function render() {
 }
 
 // Listeners
-elements.drawBtn.addEventListener('click', drawCard);
-elements.drawDeck.addEventListener('click', drawCard);
-elements.unoBtn.addEventListener('click', () => {
-  gameState.playerCalledUno = true;
-  playSound('uno');
-  setStatus('You called UNO!', 'UNO!');
-});
+if (elements.drawBtn) elements.drawBtn.addEventListener('click', drawCard);
+if (elements.drawDeck) elements.drawDeck.addEventListener('click', drawCard);
+if (elements.unoBtn) {
+  elements.unoBtn.addEventListener('click', () => {
+    gameState.playerCalledUno = true;
+    playSound('uno');
+    setStatus('You called UNO!', 'UNO!');
+  });
+}
 
-elements.catchBotBtn.addEventListener('click', () => {
-  if (gameState.botHand.length === 1 && !gameState.botCalledUno) {
-    gameState.botCatchCount += 1;
-    const strike = gameState.botCatchCount;
-    const penaltyCards = 7 * strike;
-    const prefix = getEscalationPrefix(strike);
-    const ordinal = formatOrdinal(strike);
+if (elements.catchBotBtn) {
+  elements.catchBotBtn.addEventListener('click', () => {
+    if (gameState.botHand.length === 1 && !gameState.botCalledUno) {
+      gameState.botCatchCount += 1;
+      const strike = gameState.botCatchCount;
+      const penaltyCards = 7 * strike;
+      const prefix = getEscalationPrefix(strike);
+      const ordinal = formatOrdinal(strike);
 
-    const { drawn, decksAdded } = giveCardsToTarget(gameState.botHand, penaltyCards);
-    playSound('stack');
-    const deckNote = decksAdded > 0 ? ` (${decksAdded} new deck${decksAdded > 1 ? 's' : ''} split 50/50!)` : '';
-    setStatus(
-      `Bot caught ${ordinal} time! ${prefix}Bot draws +${drawn} cards!${deckNote}`,
-      `Bot caught ${ordinal} time! ${drawn} penalty cards!`
-    );
-    render();
-  } else {
-    setStatus('Bot is safe!');
-  }
-});
+      const { drawn, decksAdded } = giveCardsToTarget(gameState.botHand, penaltyCards);
+      playSound('stack');
+      const deckNote = decksAdded > 0 ? ` (${decksAdded} new deck${decksAdded > 1 ? 's' : ''} split 50/50!)` : '';
+      setStatus(
+        `Bot caught ${ordinal} time! ${prefix}Bot draws +${drawn} cards!${deckNote}`,
+        `Bot caught ${ordinal} time! ${drawn} penalty cards!`
+      );
+      render();
+    } else {
+      setStatus('Bot is safe!');
+    }
+  });
+}
 
-elements.restartBtn.addEventListener('click', initGame);
+if (elements.restartBtn) elements.restartBtn.addEventListener('click', initGame);
 
 // Start
 initGame();
